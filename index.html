@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <title>Phone Share</title>
+</head>
+
+<body style="text-align:center;font-family:sans-serif">
+
+<h1>Phone Share</h1>
+
+<button id="start"
+style="font-size:25px;padding:20px">
+START SHARING
+</button>
+
+<br><br>
+
+<p id="status">Waiting...</p>
+
+<script type="module">
+
+import {
+  db,
+  doc,
+  setDoc,
+  onSnapshot
+}
+from "./firebase.js";
+
+const statusText =
+  document.getElementById("status");
+
+const room = "room1";
+
+const pc =
+  new RTCPeerConnection({
+
+    iceServers: [
+
+      {
+        urls:
+          "stun:stun.l.google.com:19302"
+      }
+
+    ]
+
+  });
+
+pc.onicecandidate = async (e) => {
+
+  if (e.candidate) {
+
+    await setDoc(
+      doc(db, "rooms", room),
+      {
+        candidate:
+          JSON.stringify(e.candidate)
+      },
+      {
+        merge:true
+      }
+    );
+
+  }
+
+};
+
+document.getElementById("start")
+.onclick = async () => {
+
+  try {
+
+    statusText.innerText =
+      "Checking support...";
+
+    if (
+      !navigator.mediaDevices
+    ) {
+
+      statusText.innerText =
+        "mediaDevices unsupported";
+
+      return;
+    }
+
+    if (
+      !navigator.mediaDevices
+      .getDisplayMedia
+    ) {
+
+      statusText.innerText =
+        "Screen sharing unsupported";
+
+      return;
+    }
+
+    statusText.innerText =
+      "Requesting permission...";
+
+    const stream =
+      await navigator
+      .mediaDevices
+      .getDisplayMedia({
+
+        video:true,
+        audio:false
+
+      });
+
+    statusText.innerText =
+      "Sharing started";
+
+    stream.getTracks()
+    .forEach(track => {
+
+      pc.addTrack(
+        track,
+        stream
+      );
+
+    });
+
+    const offer =
+      await pc.createOffer();
+
+    await pc
+    .setLocalDescription(
+      offer
+    );
+
+    await setDoc(
+      doc(db, "rooms", room),
+      {
+        offer:
+          JSON.stringify(offer)
+      },
+      {
+        merge:true
+      }
+    );
+
+    statusText.innerText =
+      "Waiting for PC...";
+
+    onSnapshot(
+      doc(db, "rooms", room),
+
+      async (snap) => {
+
+        const data =
+          snap.data();
+
+        if (
+          data?.answer &&
+          !pc.currentRemoteDescription
+        ) {
+
+          await pc
+          .setRemoteDescription(
+            JSON.parse(
+              data.answer
+            )
+          );
+
+          statusText.innerText =
+            "Connected";
+
+        }
+
+      }
+
+    );
+
+  } catch(err) {
+
+    console.log(err);
+
+    statusText.innerText =
+      "ERROR: " + err;
+
+    alert(err);
+
+  }
+
+};
+
+</script>
+
+</body>
+</html>
